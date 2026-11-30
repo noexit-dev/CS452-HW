@@ -43,7 +43,7 @@ static void * consume(void * a) {
 
 int main() {
   srandom(time(0));
-  const int n=10;
+  const int n=100;
   Mtq mtq = mtq_new();
   Lawn lawn = lawn_new(0,0);
 
