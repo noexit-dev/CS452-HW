@@ -1,28 +1,16 @@
-PATH=/usr/bin:/bin:/sbin
+prog=scanner
 
-name:=Hello
-module:=$(name).ko
+ldflags:=-lreadline -lncurses
 
-obj-m:=$(name).o
-KDIR :=/lib/modules/$(shell uname -r)/build
-PWD  :=$(shell pwd)
+include ../../GNUmakefile
 
-KBUILD_CFLAGS+=-DDEVNAME='"$(name)"'
+try: $(objs) libdeq.so
+	gcc -o $@ $(objs) $(ldflags) -L. -ldeq -Wl,-rpath=.
 
-modules clean: ; $(MAKE) -C $(KDIR) M=$(PWD) $@
+# trytest: try
+# 	Test/run $<
 
-install: $(module)
-	sudo rmmod $(module) || true
-	sudo insmod $(module)
-	sudo rm -f /dev/$(name) || true
-	sudo mknod -m a+rw /dev/$(name) c $$(./getmaj $(name)) 0
+test: $(prog)
+	Test/run $<
 
-uninstall:
-	sudo rmmod $(module) || true
-	sudo rm -f /dev/$(name) || true
-
-TryHello: TryHello.c
-	gcc -o $@ $< -Wall -g
-
-try: TryHello
-	./$<
+# Parser.o:ccflags+=-Wno-unused-function

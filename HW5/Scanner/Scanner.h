@@ -1,7 +1,6 @@
 #ifndef SCANNER_H
 #define SCANNER_H
 
-int WRITE = 1; //defaults to write data to scanner
 
 typedef struct {
     char* delim;
@@ -10,21 +9,16 @@ typedef struct {
     int EOT;
 } Scanner;
 
-// typedef struct {
-//     int* fd;
-//     char* s;
-// } File;
-
 //create an instance of the scanner
-static Scanner * open(char * delim);
+Scanner * open();
 
-static int close(Scanner * scanner);
+int close(Scanner * scanner);
 
-static ssize_t read(Scanner * scanner);
+ssize_t read(Scanner * scanner, void * buff, int size);
 
-static int write(Scanner * scanner);
+int write(Scanner * scanner, void * buff, int size);
 
-static long ioctl();
+long ioctl(int request);
 
 
 

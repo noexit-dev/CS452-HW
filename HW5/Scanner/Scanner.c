@@ -1,9 +1,12 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "Scanner.h"
 
+int WR = 1; //defaults to write data to scanner
+
 //create an instance of the scanner
-static Scanner * open(char * delim){
+Scanner * open(){
   Scanner * scanner = malloc(sizeof(Scanner*));
   scanner->delim = ", "; //inits default delims
   scanner->data = NULL;
@@ -12,8 +15,9 @@ static Scanner * open(char * delim){
   return scanner;
 }
 
-static int close(Scanner * scanner){
+int close(Scanner * scanner){
   free(scanner);
+  return 0;
 }
 
 //returns number of chars scanned
@@ -22,7 +26,7 @@ static int close(Scanner * scanner){
 //use string length to find "end of data"      EOD
 //buff is the ptr to the buffer
 //size is the size of the data
-static ssize_t read(Scanner * scanner, void * buff, int size){
+ssize_t read(Scanner * scanner, void * buff, int size){
   
   ssize_t retval = 0; //keeps track of size of token, EOT, EOD
 
@@ -40,7 +44,6 @@ static ssize_t read(Scanner * scanner, void * buff, int size){
           scanner->pos++;
           return retval; //return 0 for EOT
         }
-
       }
     }
 
@@ -48,30 +51,37 @@ static ssize_t read(Scanner * scanner, void * buff, int size){
     retval++;
   }
 
-  retval = -1;
-  return retval; //return EOD 
+  if (scanner->EOT != 1){ //reached EOT and EOD = handle EOT first
+    scanner-> EOT = 1;
+    return retval;
+  } else { //handle EOD
+    retval = -1;
+    return retval;
+  }
 }
 
 //writes delims or data for scanner
 //buff is ptr to the buffer
 //size is the size of the data for scanner or delims
-static int write(Scanner * scanner, void * buff, int size){
+int write(Scanner * scanner, void * buff, int size){
   //reads ioctl value to determine write location
   //write data into scanner
 
-  if (WRITE == 1) {
+  if (WR == 1) {
     scanner->data = (char *)buff;
   } else {
     scanner->delim = (char *)buff;
   }
+  return 0;
 }
 
 //either has write() write the seperator chars or write the data into the scanner 
-static long ioctl(int request){
+long ioctl(int request){
   //toggles write location based on request
   if (request == 0){
-    WRITE = 0;
+    WR = 0;
   } else {
-    WRITE = 1;
+    WR = 1;
   }
+  return 0;
 }
