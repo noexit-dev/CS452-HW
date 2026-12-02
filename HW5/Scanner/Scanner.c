@@ -7,11 +7,15 @@ int WR = 1; //defaults to write data to scanner
 
 //create an instance of the scanner
 Scanner * open(){
-  Scanner * scanner = malloc(sizeof(Scanner*));
+  Scanner * scanner = malloc(sizeof(Scanner));
+  if (scanner == NULL) {
+    return NULL;
+  }
   scanner->delim = ", "; //inits default delims
   scanner->data = NULL;
   scanner->pos = 0;
   scanner->EOT = 0;
+  scanner->EOD = 0;
   return scanner;
 }
 
@@ -54,9 +58,14 @@ ssize_t read(Scanner * scanner, void * buff, int size){
   if (scanner->EOT != 1){ //reached EOT and EOD = handle EOT first
     scanner-> EOT = 1;
     return retval;
-  } else { //handle EOD
-    retval = -1;
-    return retval;
+  } else { //handle empty and EOD
+    if (scanner->EOD != 1){ //empty space
+      scanner->EOD = 1;
+      return retval;
+    } else { //EOD
+      retval = -1;
+      return retval;
+    }
   }
 }
 

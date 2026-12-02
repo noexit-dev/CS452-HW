@@ -7,6 +7,7 @@ typedef struct {
     char* data;
     int pos;
     int EOT;
+    int EOD;
 } Scanner;
 
 //create an instance of the scanner

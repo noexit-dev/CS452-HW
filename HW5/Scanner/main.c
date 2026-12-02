@@ -22,5 +22,6 @@ printf("%zd\n", tok3);
 printf("%zd\n", tok4);
 printf("%zd\n", tok5);
 
+close(scan);
 
 }
