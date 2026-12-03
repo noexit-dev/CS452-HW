@@ -1,6 +1,6 @@
 PATH=/usr/bin:/bin:/sbin
 
-name:=Hello
+name:=Hello # TODO: change name to scanner when ready to install module
 module:=$(name).ko
 
 obj-m:=$(name).o
