@@ -6,163 +6,220 @@
 #include <linux/fs.h>
 #include <linux/uaccess.h>
 #include <linux/cdev.h>
+#include <linux/limits.h>
 
 //user libraries
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "Scanner.h"
+// #include "Scanner.h"
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("BSU CS 452 HW5");
+MODULE_AUTHOR("<ryleehilde@u.boisestate.edu>");
 
 typedef struct {
-  dev_t devno; //device number and other id info
+  dev_t devno;
   struct cdev cdev;
-  char *delim; //default separators for every open
-} ScannerDevice;			/* per-init() data */
+  char *delim;
+  size_t delim_len;
+} ScannerDevice;
 
 typedef struct {
-  char* delim; //init data gets copied here for every instance unless overridden
-  char* data;
-  int pos;
+  char *delim;
+  size_t delim_len;
+  char *data;
+  size_t data_len;
+  size_t pos;
   int EOT;
   int EOD;
-} Scanner;				    /* per-open() data */
-
-int WR = 1; //defaults to write data to scanner
+  int WR;
+} Scanner;
 
 static ScannerDevice device;
 
-//create an instance of the scanner
-static int open(struct inode *inode, struct file *filp){
-  Scanner * scanner = (Scanner *)kmalloc(sizeof(*Scanner), GFP_KERNEL);
+static int scanner_open(struct inode *inode, struct file *filp) {
+  Scanner *scanner = kmalloc(sizeof(*scanner),GFP_KERNEL);
   if (!scanner) {
     printk(KERN_ERR "%s: kmalloc() failed\n",DEVNAME);
     return -ENOMEM;
   }
 
-  //TODO: figure out kmalloc here
-  scanner->delim = ", "; //inits default delims
-  scanner->data = NULL;
-  scanner->pos = 0;
-  scanner->EOT = 0;
-  scanner->EOD = 0;
-  return scanner;
-}
+  scanner->delim=(char *)kmalloc(device.delim_len+1,GFP_KERNEL);
+  if (!scanner->delim) {
+    printk(KERN_ERR "%s: kmalloc() failed\n",DEVNAME);
+    kfree(scanner);
+    return -ENOMEM;
+  }
 
-int close(Scanner * scanner){
-  free(scanner);
+  memcpy(scanner->delim,device.delim,device.delim_len+1); //TODO i think this needs to be strcpy
+  scanner->delim_len=device.delim_len; //TODO I may not need this
+  scanner->data=NULL; //TODO the data may need a kmalloc
+  scanner->data_len=0; //TODO I may not need this
+  scanner->pos=0;
+  scanner->EOT=0;
+  scanner->EOD=0;
+  scanner->WR=1;
+  filp->private_data=scanner; 
   return 0;
 }
 
-//returns number of chars scanned
-//a return value of 0 indicates "end of token"
-//a return value of -1 indicates "end of data" EOT
-//use string length to find "end of data"      EOD
-//buff is the ptr to the buffer
-//size is the size of the data
-ssize_t read(Scanner * scanner, void * buff, int size){
-  
-  ssize_t retval = 0; //keeps track of size of token, EOT, EOD
+static int scanner_release(struct inode *inode, struct file *filp) {
+  Scanner *scanner=filp->private_data;
+  kfree(scanner->delim);
+  kfree(scanner->data);
+  kfree(scanner);
+  return 0;
+}
 
-  while (scanner->pos < size) {
-    //while current char is not equal to any of the delims
-    for (int i = 0; i < strlen(scanner->delim); i++){
-      if (scanner->data[scanner->pos] == scanner->delim[i]){
+static ssize_t scanner_read(struct file *filp, char __user *buf,
+    size_t count, loff_t *f_pos) {
+  Scanner *scanner=filp->private_data;
+  size_t start=scanner->pos;
+  size_t copied=0;
+  size_t i;
 
-        if (scanner->EOT != 1){ //reached EOT but has not been scanned
-          scanner->EOT = 1;
-          return retval; //return token value
+  if (!count)
+    return 0;
 
-        } else { //reached EOT and will be scanned
-          scanner->EOT = 0;
-          scanner->pos++;
-          return retval; //return 0 for EOT
-        }
+  while (scanner->pos<scanner->data_len && copied<count) {
+    char c=scanner->data[scanner->pos];
+
+    for (i=0;i<scanner->delim_len;i++) {
+      if (c==scanner->delim[i])
+        break;
+    }
+
+    if (i<scanner->delim_len) {
+      if (!scanner->EOT) {
+        scanner->EOT=1;
+        break;
       }
+      scanner->EOT=0;
+      scanner->pos++;
+      return 0;
     }
 
     scanner->pos++;
-    retval++;
+    copied++;
   }
 
-  if (scanner->EOT != 1){ //reached EOT and EOD = handle EOT first
-    scanner-> EOT = 1;
-    return retval;
-  } else { //handle empty and EOD
-    if (scanner->EOD != 1){ //empty space
-      scanner->EOD = 1;
-      return retval;
-    } else { //EOD
-      retval = -1;
-      return retval;
+  if (scanner->pos>=scanner->data_len) {
+    if (!scanner->EOT) {
+      scanner->EOT=1;
+    } else if (!scanner->EOD) {
+      scanner->EOD=1;
+      copied=0;
+    } else {
+      return -1;
     }
   }
+
+  if (copied>0 && copy_to_user(buf,scanner->data+start,copied))
+    return -EFAULT;
+
+  *f_pos+=copied;
+  return copied;
 }
 
-//writes delims or data for scanner
-//buff is ptr to the buffer
-//size is the size of the data for scanner or delims
-int write(Scanner * scanner, void * buff, int size){
-  //reads ioctl value to determine write location
-  //write data into scanner
+static ssize_t scanner_write(struct file *filp, const char __user *buf,
+    size_t count, loff_t *f_pos) {
+  Scanner *scanner=filp->private_data;
+  char *new_data;
 
-  if (WR == 1) {
-    scanner->data = (char *)buff;
-  } else {
-    scanner->delim = (char *)buff;
+  if (count>SSIZE_MAX)
+    return -EINVAL;
+
+  new_data=kmalloc(count+1,GFP_KERNEL);
+  if (!new_data)
+    return -ENOMEM;
+
+  if (count && copy_from_user(new_data,buf,count)) {
+    kfree(new_data);
+    return -EFAULT;
   }
-  return 0;
+  new_data[count]='\0';
+
+  if (scanner->WR==1) {
+    kfree(scanner->data);
+    scanner->data=new_data;
+    scanner->data_len=count;
+    scanner->pos=0;
+    scanner->EOT=0;
+    scanner->EOD=0;
+  } else {
+    kfree(scanner->delim);
+    if (count) {
+      scanner->delim=new_data;
+      scanner->delim_len=count;
+    } else {
+      kfree(new_data);
+      scanner->delim=NULL;
+      scanner->delim_len=0;
+    }
+  }
+
+  *f_pos+=count;
+  return count;
 }
 
-//either has write() write the seperator chars or write the data into the scanner 
-long ioctl(int request){
-  //toggles write location based on request
-  if (request == 0){
-    WR = 0;
-  } else {
-    WR = 1;
+static long scanner_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
+  Scanner *scanner=filp->private_data;
+
+  switch (cmd) {
+  case 0:
+    scanner->WR=0;
+    break;
+  case 1:
+    scanner->WR=1;
+    break;
+  default:
+    return -EINVAL;
   }
   return 0;
 }
 
 static struct file_operations ops={
-  .open=open,
-  .release=release,
-  .read=read,
-  .unlocked_ioctl=ioctl,
+  .open=scanner_open,
+  .release=scanner_release,
+  .read=scanner_read,
+  .write=scanner_write,
+  .unlocked_ioctl=scanner_ioctl,
   .owner=THIS_MODULE
 };
 
-static int __init my_init(void) {
-  const char *s="Hello world!\n";
+static int __init scanner_init(void) {
+  const char *default_delim=" \t\n\r,";
   int err;
-  device.s=(char *)kmalloc(strlen(s)+1,GFP_KERNEL);
-  if (!device.s) {
-    printk(KERN_ERR "%s: kmalloc() failed\n",DEVNAME);
+
+  device.delim_len=strlen(default_delim);
+  device.delim=kmalloc(device.delim_len+1,GFP_KERNEL);
+  if (!device.delim)
     return -ENOMEM;
-  }
-  strcpy(device.s,s);
+  memcpy(device.delim,default_delim,device.delim_len+1);
+
   err=alloc_chrdev_region(&device.devno,0,1,DEVNAME);
   if (err<0) {
-    printk(KERN_ERR "%s: alloc_chrdev_region() failed\n",DEVNAME);
-    kfree(device.s);
+    kfree(device.delim);
     return err;
   }
+
   cdev_init(&device.cdev,&ops);
   device.cdev.owner=THIS_MODULE;
   err=cdev_add(&device.cdev,device.devno,1);
   if (err) {
-    printk(KERN_ERR "%s: cdev_add() failed\n",DEVNAME);
     unregister_chrdev_region(device.devno,1);
-    kfree(device.s);
+    kfree(device.delim);
     return err;
   }
+
   printk(KERN_INFO "%s: init\n",DEVNAME);
   return 0;
 }
 
-static void __exit my_exit(void) {
+static void __exit scanner_exit(void) {
   cdev_del(&device.cdev);
   unregister_chrdev_region(device.devno,1);
-  kfree(device.s);
+  kfree(device.delim);
   printk(KERN_INFO "%s: exit\n",DEVNAME);
 }
+
+module_init(scanner_init);
+module_exit(scanner_exit);

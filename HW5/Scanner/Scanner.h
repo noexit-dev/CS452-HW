@@ -1,15 +1,10 @@
-#ifndef SCANNER_H
-#define SCANNER_H
+// #ifndef SCANNER_H
+// #define SCANNER_H
 
-//create an instance of the scanner
-Scanner * open();
+// /* 0: subsequent write() calls replace delimiters.
+//  * 1: subsequent write() calls replace scanner data.
+//  */
+// #define SCANNER_WRITE_DELIMS 0
+// #define SCANNER_WRITE_DATA   1
 
-int close(Scanner * scanner);
-
-ssize_t read(Scanner * scanner, void * buff, int size);
-
-int write(Scanner * scanner, void * buff, int size);
-
-long ioctl(int request);
-
-#endif 
+// #endif
