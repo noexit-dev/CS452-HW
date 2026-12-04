@@ -82,7 +82,7 @@ static int __init my_init(void) {
     printk(KERN_ERR "%s: kmalloc() failed\n",DEVNAME);
     return -ENOMEM;
   }
-  strcpy(device.s,s);
+  strcpy(device.s,s); //assumes null termination 
   err=alloc_chrdev_region(&device.devno,0,1,DEVNAME);
   if (err<0) {
     printk(KERN_ERR "%s: alloc_chrdev_region() failed\n",DEVNAME);

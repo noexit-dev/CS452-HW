@@ -21,7 +21,7 @@ uninstall:
 	sudo rmmod $(module) || true
 	sudo rm -f /dev/$(name) || true
 
-TryScanner: ../TryScanner.c
+TryScanner: TryScanner.c
 	gcc -o $@ $< -Wall -g
 
 try: TryScanner

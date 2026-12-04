@@ -4,7 +4,7 @@
 
 int main(){
 
-Scanner * scan = open();
+Scanner * scan = open();    
 char buff[] = "Hello World";
 
 write(scan, buff, 11);
