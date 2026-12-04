@@ -15,7 +15,7 @@ install: $(module)
 	sudo rmmod $(module) || true
 	sudo insmod $(module)
 	sudo rm -f /dev/$(name) || true
-	sudo mknod -m a+rw /dev/$(name) c $$(./../Hello/getmaj $(name)) 0
+	sudo mknod -m a+rw /dev/$(name) c $$(./getmaj $(name)) 0
 
 uninstall:
 	sudo rmmod $(module) || true
