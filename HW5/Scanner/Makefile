@@ -24,5 +24,11 @@ uninstall:
 TryScanner: TryScanner.c
 	gcc -o $@ $< -Wall -g
 
+TestScanner: TestScanner.c
+	gcc -o $@ $< -Wall -g
+
 try: TryScanner
+	./$<
+
+test-scanner: TestScanner
 	./$<
